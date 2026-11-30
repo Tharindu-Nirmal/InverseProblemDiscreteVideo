@@ -31,8 +31,4 @@ S.~H. Chan, X.~Wang, and O.~A. Elgendy, ``Plug-and-play {ADMM} for image
   restoration: Fixed-point convergence and applications,'' \emph{IEEE Trans.
   Comput. Imaging}, vol.~3, no.~1, pp. 84--98, 2017.
 
-\bibitem{infinitystar}
-J.~Liu \emph{et~al.}, ``{InfinityStar}: Unified spacetime autoregressive
-  modeling for visual generation,'' in \emph{NeurIPS}, 2025.
-
 \end{thebibliography}

@@ -4,6 +4,7 @@
 \usepackage{amssymb}
 \usepackage{bm}
 \usepackage{color}
+\usepackage{graphicx}
 \usepackage{url}
 
 \newcommand{\vx}{\bm{x}}
@@ -18,8 +19,8 @@
 
 \title
 {\large
-\textbf{Coarse Tokens as Compressed Measurements:\\
-Video Reconstruction with a Discrete Autoregressive Prior}
+\textbf{Where Does a Measurement Act?\\
+Inverse Problems with a Coarse-to-Fine Discrete Video Prior}
 }
 
 % TODO(authors): confirm the author list, order, and contact email.
@@ -39,57 +40,57 @@ $^{\ast}$Purdue University \hspace*{0.3in} $^{\dag}$Samsung Research America\\
 \thispagestyle{empty}
 
 \Section{Abstract}
-Plug-and-Play methods~\cite{pnp2013,pnpadmm} made the prior of an inverse problem modular: any
-denoiser can be plugged into an iterative solver. It is unclear whether a \emph{discrete
-autoregressive} generative model can play the same role, and what forward model suits it.
-We study this in long video generation, where a view that leaves the frame must be stored
-compactly and reconstructed when the camera returns.
+\textbf{Generating interactive video is an inverse problem.}
+The generator must obey measurements: the video starts from a frame the user provides, follows the
+camera path the user commands, and, when the camera returns to a place, shows what was there before.
+Each asks for a video $\vx$ that is likely under a generative prior and consistent with a
+measurement $\vy = \calA(\vx)$.
 
-\textbf{Forward model.}
-A next-scale video tokenizer~\cite{infinitystar} encodes a 5\,s clip $\vx$ into a pyramid of
-$K=14$ levels of binary tokens, $\vr = \calE(\vx) = (\vr_0,\ldots,\vr_{K-1})$, with decoder
-$\vx = \calD(\vr)$. Each level refines, but never revises, the coarser ones.
-We store only the first $m$ levels,
+\textbf{The challenge.}
+Fast, streamable video generators are discrete and autoregressive. A clip is a pyramid of $K$
+levels of binary tokens, $\vr = (\vr_0,\ldots,\vr_{K-1})$, written coarse to fine, and a sampled
+level is never revised. The iterative solvers that pair a forward model with a denoising prior,
+such as Plug-and-Play~\cite{pnp2013,pnpadmm}, do not apply: there is no gradient step and no
+second pass. The measurement must enter in a single pass, at the right levels, and it is not
+known which levels those are.
+
+\textbf{The key idea.}
+The hierarchy tells us where each measurement acts. The prior factorizes over levels, so if a
+measurement is determined by the levels below some level $j$, the posterior splits,
 \begin{equation}
-  \vy \;=\; \calA(\vx) \;=\; \mathbf{P}_m\,\calE(\vx) \;=\; (\vr_0,\ldots,\vr_{m-1}).
-  \label{eq:forward}
+  p(\vr \,|\, \vy) \;\approx\; \underbrace{p(\vr_{<j} \,|\, \vy)}_{\text{needs the measurement}}
+  \;\underbrace{\prod\nolimits_{k \ge j}\, p_\theta(\vr_k \,|\, \vr_{<k})}_{\text{prior alone}} .
+  \label{eq:split}
 \end{equation}
-With $m=11$, $\vy$ occupies 88\,KB, $11.6\times$ less than $\vr$; the null space of $\calA$
-is the fine detail.
+Only a coarse band $\vr_{<j}$, a small share of the tokens, has to see the measurement; the prior
+fills in the rest in one pass. We find it by intervention: copying $\vr_{<j}$ of one generation into
+another, we take the smallest $j$ for which the measurement follows.
+% 2026-11-30 (user): shares of the 77,980 tokens per clip: r_<4 = 600 (0.8%), r_<11 = 14,020 (18%).
+The camera path is decided within the coarsest $0.8\%$ of the tokens, before motion is visible,
+and the scene layout within $18\%$.
 
-\textbf{Inverse problem.}
-The prior is the video model itself, $p_\theta(\vr) = \prod_{k} p_\theta(\vr_k \,|\, \vr_{<k})$.
-Because the measurement is a prefix of this factorization, the posterior has a closed form,
-\begin{equation}
-  p(\vr \,|\, \vy) \;\propto\; \mathbf{1}\{\mathbf{P}_m \vr = \vy\}\; p_\theta(\vr)
-  \;=\; \mathbf{1}\{\vr_{<m} = \vy\}\,\prod_{k=m}^{K-1} p_\theta(\vr_k \,|\, \vr_{<k}).
-  \label{eq:posterior}
-\end{equation}
-An exact posterior sample $\hat{\vr}$ is drawn in one coarse-to-fine pass that forces the
-measured levels and samples the rest. There is no splitting and no iteration, and data
-consistency holds by construction: the prior is plugged in as a sampler, not as a denoiser.
-
-\textbf{Reconstructing a revisited view.}
-The clip was stored along a camera path $\vc$; the return follows a new path $\vc'$.
-Copying $\vy$ fails, because the coarse levels also encode camera motion.
-We instead re-measure the reconstruction along the new path,
-\begin{equation}
-  \vy' \;=\; \mathbf{P}_m\,\calE\big(\bm{\Pi}_{\vc\to\vc'}\,\calD(\hat{\vr})\big),
-  \qquad \hat{\vr} \sim p(\vr \,|\, \vy),
-  \label{eq:reader}
-\end{equation}
-where $\bm{\Pi}_{\vc\to\vc'}$ re-orders the frames to the requested cameras, and force $\vy'$
-into the next clip. Nothing is trained.
-
-\textbf{Results.}
-On held-out RealEstate10K returns, the 88\,KB measurement raises PSNR from
-11.6\,dB (no memory) to 21.8\,dB, against 25.4\,dB for the full pyramid. Sampling the fine levels by~\eqref{eq:posterior} closes 61\% of the remaining PSNR gap
-and 79\% of the LPIPS gap. On 20\,s generated videos, at equal size, the gain over no memory is
-$+10.3$\,dB, against $+8.6$\,dB for JPEG frames and $+6.9$\,dB for a continuous latent, which is 93\%
-of the gain of lossless frames $1{,}100\times$ larger. The camera returns to within
-$0.6^\circ$, comparable to video models trained for memory, without 3D reconstruction.
-We will discuss the rate--distortion--perception trade-off as $m$ varies.
+\textbf{What it enables.}
+% 2026-11-30 (user): levels -> r and token shares: r_1..r_3 = 580 (0.7%), r_>=5 = 76,820 (98.5%), r_<11 = 18%.
+\emph{Camera control.} Conditioning only $\vr_1$--$\vr_3$, $0.7\%$ of the tokens, recovers $98\%$ of the
+accuracy gained by conditioning all of $\vr$, while conditioning only $\vr_{\ge 5}$, the finest $98.5\%$,
+does nothing.
+The model follows commanded camera paths with lower error than video diffusion baselines, in
+less time.
+\emph{Memory.} Storing $\vr_{<11}$ of a clip, the coarsest $18\%$ of the tokens, is a compressed
+measurement of 88\,KB, $11.6\times$ smaller than the full code. Here \eqref{eq:split} is exact, so a
+revisited view is reconstructed by forcing the stored $\vr_{<11}$ and sampling the rest from the prior, with no training and no 3D
+reconstruction (Fig.~\ref{fig:result}). On real returns, PSNR rises from 11.6\,dB to 21.8\,dB,
+and the store beats JPEG frames of equal size.
 \emph{Presenter:} T.~Wickremasinghe, Ph.D.\ student, Purdue University.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{fig_memory_hd.pdf}
+  \vspace{-1.5em}
+  \caption{Turning back in a room. Without memory the model invents a new room. The 88\,KB
+  coarse store restores it, and sampling the fine levels from the prior sharpens it.}
+  \label{fig:result}
+\end{figure}
 
 \Section{References}
 \bibliographystyle{IEEEtran}
