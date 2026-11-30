@@ -1,0 +1,94 @@
+\documentclass[smallabstract,smallcaptions]{cisym_abstract}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+\usepackage{color}
+\usepackage{url}
+
+\newcommand{\vx}{\bm{x}}
+\newcommand{\vy}{\bm{y}}
+\newcommand{\vr}{\bm{r}}
+\newcommand{\vc}{\bm{c}}
+\newcommand{\calE}{\mathcal{E}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\calA}{\mathcal{A}}
+
+\begin{document}
+
+\title
+{\large
+\textbf{Where Does a Measurement Act?\\
+Inverse Problems with a Coarse-to-Fine Discrete Video Prior}
+}
+
+% TODO(authors): confirm the author list, order, and contact email.
+\author{%
+Tharindu Wickremasinghe$^{\ast}$, Zeeshan Nadir$^{\dag}$, Harshana Weligampola$^{\ast}$,
+Yu Yuan$^{\ast}$, and Stanley H. Chan$^{\ast}$\\[0.5em]
+{\small\begin{minipage}{\linewidth}\begin{center}
+$^{\ast}$Purdue University, West Lafayette, IN \hspace*{0.3in}
+$^{\dag}$Samsung Research America\\
+\url{email@address}
+\end{center}\end{minipage}}
+}
+
+\maketitle
+\thispagestyle{empty}
+
+\Section{Abstract}
+Plug-and-Play methods~\cite{pnp2013,pnpadmm} made the prior of an inverse problem modular: any
+denoiser can be plugged into an iterative solver. For a \emph{discrete autoregressive} video
+model, it is unclear what plays this role, and which part of the code a measurement constrains.
+We show that two measurements, a camera path and a stored view, constrain different bands of
+levels.
+
+\textbf{Prior.}
+A next-scale video tokenizer~\cite{infinitystar} encodes a 5\,s clip $\vx$ into $K=14$ levels of
+binary tokens, $\vr = \calE(\vx) = (\vr_0,\ldots,\vr_{K-1})$, with decoder $\vx=\calD(\vr)$; each
+level refines, but never revises, the coarser ones. The model is the prior
+$p_\theta(\vr) = \prod_{k} p_\theta(\vr_k \,|\, \vr_{<k})$.
+
+\textbf{Measurement 1: a camera path.}
+Let $\vc = \mathcal{H}(\calD(\vr))$ be the camera path that a pose estimator $\mathcal{H}$
+recovers from the video. Generating a video that follows a commanded $\vc$ means sampling
+$p(\vr\,|\,\vc) \propto p(\vc\,|\,\vr)\,p_\theta(\vr)$, where $\mathcal{H}$ is nonlinear and
+many-to-one. We probe its sensitivity by \emph{token transplant}: copying levels $0..j$ of one
+generation into another with the same seed and a different command. The camera follows the donor
+once $j=3$, so the coarse levels are sufficient to fix the measurement,
+\begin{equation}
+  p(\vc \,|\, \vr) \approx p(\vc \,|\, \vr_{\le 3})
+  \quad\Longrightarrow\quad
+  p(\vr \,|\, \vc) \;\approx\; p(\vr_{\le 3} \,|\, \vc)\,\prod_{k=4}^{K-1} p_\theta(\vr_k \,|\, \vr_{<k}).
+  \label{eq:camera}
+\end{equation}
+Only the first factor needs the measurement. A conditional trained on levels 1--3 alone
+($0.7\%$ of the tokens) reaches $6.95^\circ$ rotation error on held-out RealEstate10K clips,
+against $6.69^\circ$ with conditioning at every level and $18.0^\circ$ with none; conditioning
+levels 5--13 ($98.5\%$ of the tokens) gives $18.4^\circ$. On commanded paths the error is below that of video diffusion baselines ($11.1^\circ$ against
+$15.1^\circ$).
+
+\textbf{Measurement 2: a stored view.}
+To revisit a view, we store only the first $m$ levels of its clip,
+\begin{equation}
+  \vy \;=\; \mathbf{P}_m\,\calE(\vx) \;=\; (\vr_0,\ldots,\vr_{m-1}),
+  \qquad
+  p(\vr \,|\, \vy) \;=\; \mathbf{1}\{\vr_{<m} = \vy\}\,\prod_{k=m}^{K-1} p_\theta(\vr_k \,|\, \vr_{<k}).
+  \label{eq:memory}
+\end{equation}
+With $m=11$, $\vy$ occupies 88\,KB, $11.6\times$ less than $\vr$. The measurement is a prefix of
+the factorization, so a posterior sample is drawn in one pass, with no splitting or iteration,
+and data consistency holds by construction. By~\eqref{eq:camera}, $\vy$ also carries the
+stored camera path, so on a return along a new path $\vc'$ we re-measure:
+$\vy' = \mathbf{P}_m\,\calE(\bm{\Pi}_{\vc\to\vc'}\,\calD(\hat{\vr}))$, where
+$\hat{\vr}\sim p(\vr\,|\,\vy)$ and $\bm{\Pi}$ re-orders the frames. Nothing is trained.
+On real returns, PSNR rises from 11.6\,dB (no memory) to 21.8\,dB, against 25.4\,dB for the
+full pyramid; sampling the fine levels closes 61\% of the remaining gap. JPEG frames of equal
+size gain 1.7\,dB less.
+\emph{Presenter:} T.~Wickremasinghe, Ph.D.\ student, Purdue University.
+
+\Section{References}
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
